@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zaimler — Hero 50</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #00191d; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+
+const STROKE_COLOR = '#00ded8';
+const BG_COLOR     = '#00191d';
+
+const COLS       = 24;
+const ROWS       = 15;
+const PULL_AMP   = 140;  // max px a line moves toward cursor
+const INFLUENCE  = 0.3;  // fraction of canvas diagonal
+const LERP       = 0.07;
+
+let mouseX = -9999, mouseY = -9999;
+let onCanvas = false;
+
+// Each line has a single offset (no per-point deformation)
+let hLines = []; // { y0, offset }
+let vLines = []; // { x0, offset }
+
+function buildLines(W, H) {
+  hLines = Array.from({ length: ROWS + 1 }, (_, r) => ({
+    y0: r * H / ROWS, offset: 0
+  }));
+  vLines = Array.from({ length: COLS + 1 }, (_, c) => ({
+    x0: c * W / COLS, offset: 0
+  }));
+}
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+  buildLines(canvas.width, canvas.height);
+}
+window.addEventListener('resize', resize);
+resize();
+
+canvas.addEventListener('mousemove', (e) => {
+  const r = canvas.getBoundingClientRect();
+  mouseX = e.clientX - r.left;
+  mouseY = e.clientY - r.top;
+  onCanvas = true;
+});
+canvas.addEventListener('mouseleave', () => { onCanvas = false; });
+
+function draw() {
+  const W = canvas.width, H = canvas.height;
+  const diag = Math.sqrt(W * W + H * H);
+  const infPx = INFLUENCE * diag;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = BG_COLOR;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = STROKE_COLOR;
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 1;
+
+  // Horizontal lines — move entire line in Y toward mouseY
+  hLines.forEach(line => {
+    let targetOffset = 0;
+    if (onCanvas) {
+      const dist = Math.abs(line.y0 - mouseY);
+      const t = Math.max(0, 1 - dist / infPx);
+      const smooth = t * t * (3 - 2 * t);
+      targetOffset = (mouseY - line.y0) * smooth;
+      // Cap at PULL_AMP
+      targetOffset = Math.sign(targetOffset) * Math.min(Math.abs(targetOffset), PULL_AMP * smooth);
+    }
+    line.offset += (targetOffset - line.offset) * LERP;
+
+    const y = line.y0 + line.offset;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  });
+
+  // Vertical lines — move entire line in X toward mouseX
+  vLines.forEach(line => {
+    let targetOffset = 0;
+    if (onCanvas) {
+      const dist = Math.abs(line.x0 - mouseX);
+      const t = Math.max(0, 1 - dist / infPx);
+      const smooth = t * t * (3 - 2 * t);
+      targetOffset = (mouseX - line.x0) * smooth;
+      targetOffset = Math.sign(targetOffset) * Math.min(Math.abs(targetOffset), PULL_AMP * smooth);
+    }
+    line.offset += (targetOffset - line.offset) * LERP;
+
+    const x = line.x0 + line.offset;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+  });
+
+  requestAnimationFrame(draw);
+}
+
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zaimler — Hero</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #00191d;
+  }
+  #hero {
+    position: relative;
+    width: 100vw; height: 100vh;
+    overflow: hidden;
+  }
+  #tunnel-canvas {
+    position: absolute;
+    inset: 0; width: 100%; height: 100%;
+  }
+</style>
+</head>
+<body>
+<section id="hero">
+  <canvas id="tunnel-canvas"></canvas>
+</section>
+<script>
+  const canvas = document.getElementById('tunnel-canvas');
+  const ctx = canvas.getContext('2d');
+
+  const RECT_COUNT      = 22;
+  const STROKE_COLOR    = '#00ded8';
+  const STROKE_WIDTH    = 1;
+  const BG_COLOR        = '#00191d';
+  const SVG_W           = 1920;
+  const SVG_H           = 1080;
+  const TUNNEL_DURATION = 2800;
+
+  const PARALLAX_STRENGTH = 160; // px de desplazamiento máximo en el centro
+  const LERP = 0.18;             // muy cerca de 1:1 con el cursor
+
+  let startTime    = null;
+  let mouseX       = 0, mouseY       = 0;
+  let targetMouseX = 0, targetMouseY = 0;
+
+  function resize() {
+    canvas.width  = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+
+  window.addEventListener('mousemove', (e) => {
+    targetMouseX = (e.clientX / window.innerWidth  - 0.5) * 2;
+    targetMouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+  });
+  window.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    targetMouseX = (t.clientX / window.innerWidth  - 0.5) * 2;
+    targetMouseY = (t.clientY / window.innerHeight - 0.5) * 2;
+  }, { passive: true });
+
+  function draw(ts) {
+    if (!startTime) startTime = ts;
+    const progress = ((ts - startTime) % TUNNEL_DURATION) / TUNNEL_DURATION;
+
+    mouseX += (targetMouseX - mouseX) * LERP;
+    mouseY += (targetMouseY - mouseY) * LERP;
+
+    const W  = canvas.width;
+    const H  = canvas.height;
+    const cx = W / 2;
+    const cy = H / 2;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = BG_COLOR;
+    ctx.fillRect(0, 0, W, H);
+
+    const DX = (37.14 / SVG_W) * W;
+    const DY = (20.89 / SVG_H) * H;
+
+    ctx.strokeStyle = STROKE_COLOR;
+    ctx.lineWidth   = STROKE_WIDTH;
+
+    for (let i = 0; i <= RECT_COUNT; i++) {
+      const virtualIdx = i - progress;
+
+      const x  = virtualIdx * DX;
+      const y  = virtualIdx * DY;
+      const rw = W - 2 * x;
+      const rh = H - 2 * y;
+
+      if (rw <= 0 || rh <= 0) continue;
+
+      // Curva cuadrática: los rects intermedios también se mueven
+      // pero el central lo hace de forma mucho más pronunciada
+      const t = Math.max(0, Math.min(1, 1 - rw / W));
+      const weight = t * t; // cuadrático → el centro despega del resto
+      const px = mouseX * PARALLAX_STRENGTH * weight;
+      const py = mouseY * PARALLAX_STRENGTH * weight;
+
+      let alpha = 1;
+      if (i === 0)          alpha = Math.max(0, 1 - progress / 0.3);
+      if (i === RECT_COUNT) alpha = Math.min(1, progress / 0.3);
+
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.rect(cx - rw / 2 + px, cy - rh / 2 + py, rw, rh);
+      ctx.stroke();
+    }
+
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(draw);
+  }
+
+  resize();
+  requestAnimationFrame(draw);
+</script>
+</body>
+</html>

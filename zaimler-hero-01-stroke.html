@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zaimler — Hero 07</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #00191d;
+  }
+  #hero {
+    width: 100vw; height: 100vh;
+    overflow: hidden;
+  }
+  #tunnel-canvas {
+    display: block;
+    width: 100%; height: 100%;
+  }
+</style>
+</head>
+<body>
+<section id="hero">
+  <canvas id="tunnel-canvas"></canvas>
+</section>
+<script>
+  const canvas = document.getElementById('tunnel-canvas');
+  const ctx = canvas.getContext('2d');
+
+  const RECT_COUNT   = 22;
+  const STROKE_COLOR = '#00ded8';
+  const BG_COLOR     = '#00191d';
+  const SVG_W        = 1920;
+  const SVG_H        = 1080;
+
+  // Stroke width range
+  const STROKE_MIN   = 1;    // grosor en reposo
+  const STROKE_MAX   = 3;    // grosor máximo en el rect más cercano al cursor
+  const LERP         = 0.08;
+
+  let mouseX = -9999, mouseY = -9999; // off-screen por defecto
+  let targetMouseX = -9999, targetMouseY = -9999;
+
+  function resize() {
+    canvas.width  = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+
+  window.addEventListener('mousemove', (e) => {
+    targetMouseX = e.clientX;
+    targetMouseY = e.clientY;
+  });
+  window.addEventListener('mouseleave', () => {
+    targetMouseX = -9999;
+    targetMouseY = -9999;
+  });
+  window.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    targetMouseX = t.clientX;
+    targetMouseY = t.clientY;
+  }, { passive: true });
+
+  function buildRects(W, H) {
+    const DX = (37.14 / SVG_W) * W;
+    const DY = (20.89 / SVG_H) * H;
+    const cx = W / 2, cy = H / 2;
+    const rects = [];
+    for (let i = 0; i < RECT_COUNT; i++) {
+      const rw = W - 2 * i * DX;
+      const rh = H - 2 * i * DY;
+      rects.push({
+        x: cx - rw / 2,
+        y: cy - rh / 2,
+        w: rw,
+        h: rh
+      });
+    }
+    return rects;
+  }
+
+  /**
+   * Returns true if (mx, my) is inside the rect.
+   * "Inside" means cursor is within the rect boundary.
+   */
+  function pointInRect(mx, my, r) {
+    return mx >= r.x && mx <= r.x + r.w &&
+           my >= r.y && my <= r.y + r.h;
+  }
+
+  /**
+   * For each rect we want stroke width proportional to how "deep"
+   * the cursor is inside it. The innermost rect the cursor is inside
+   * gets STROKE_MAX; rects outside the cursor get STROKE_MIN.
+   *
+   * Strategy: find which rect layer the cursor sits in (between which
+   * two concentric rects), then apply a gradient outward from that layer.
+   */
+  function computeStrokes(rects, mx, my) {
+    const n = rects.length;
+
+    // Find the deepest (smallest) rect that still contains the cursor
+    let deepestIdx = -1;
+    for (let i = n - 1; i >= 0; i--) {
+      if (pointInRect(mx, my, rects[i])) {
+        deepestIdx = i;
+        break;
+      }
+    }
+
+    // If cursor is outside all rects, all strokes = STROKE_MIN
+    if (deepestIdx === -1) {
+      return rects.map(() => STROKE_MIN);
+    }
+
+    // Assign stroke widths: max at deepestIdx, falling off toward 0 and n-1
+    return rects.map((_, i) => {
+      const dist = Math.abs(i - deepestIdx);
+      const falloff = Math.max(0, 1 - dist / (n * 0.4));
+      return STROKE_MIN + (STROKE_MAX - STROKE_MIN) * falloff;
+    });
+  }
+
+  // Animated stroke widths (lerped)
+  let currentStrokes = new Array(RECT_COUNT).fill(STROKE_MIN);
+
+  function draw() {
+    mouseX += (targetMouseX - mouseX) * LERP;
+    mouseY += (targetMouseY - mouseY) * LERP;
+
+    const W = canvas.width;
+    const H = canvas.height;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = BG_COLOR;
+    ctx.fillRect(0, 0, W, H);
+
+    const rects = buildRects(W, H);
+    const targetStrokes = computeStrokes(rects, mouseX, mouseY);
+
+    // Lerp each stroke width
+    for (let i = 0; i < RECT_COUNT; i++) {
+      currentStrokes[i] += (targetStrokes[i] - currentStrokes[i]) * LERP;
+    }
+
+    ctx.strokeStyle = STROKE_COLOR;
+    for (let i = 0; i < RECT_COUNT; i++) {
+      const r = rects[i];
+      ctx.lineWidth = currentStrokes[i];
+      ctx.beginPath();
+      ctx.rect(r.x, r.y, r.w, r.h);
+      ctx.stroke();
+    }
+
+    requestAnimationFrame(draw);
+  }
+
+  resize();
+  requestAnimationFrame(draw);
+</script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zaimler — Hero 13</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #00191d; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+
+const STROKE_COLOR = '#00ded8';
+const BG_COLOR     = '#00191d';
+const SVG_W = 1920, SVG_H = 1080;
+
+const SVG_RECTS = [
+  {x:492.18, y:28.8,   w:473.4,  h:757.21},
+  {x:510.67, y:58.8,   w:473.4,  h:757.21},
+  {x:527.93, y:87.6,   w:473.4,  h:757.21},
+  {x:546.42, y:117.6,  w:473.4,  h:757.21},
+  {x:563.67, y:146.39, w:473.4,  h:757.21},
+  {x:582.16, y:176.39, w:473.4,  h:757.21},
+  {x:599.42, y:205.19, w:473.4,  h:757.21},
+  {x:617.91, y:235.19, w:473.4,  h:757.21},
+  {x:635.17, y:263.99, w:473.4,  h:757.21},
+  {x:653.66, y:293.99, w:473.4,  h:757.21},
+  {x:698.03, y:293.99, w:473.4,  h:757.21},
+  {x:726.38, y:263.99, w:472.17, h:757.21},
+  {x:753.5,  y:235.19, w:473.4,  h:757.21},
+  {x:780.62, y:205.19, w:473.4,  h:757.21},
+  {x:807.73, y:176.39, w:473.4,  h:757.21},
+  {x:834.85, y:146.39, w:473.4,  h:757.21},
+  {x:861.97, y:117.6,  w:473.4,  h:757.21},
+  {x:890.32, y:87.6,   w:472.17, h:757.21},
+  {x:917.44, y:58.8,   w:473.4,  h:757.21},
+  {x:944.55, y:28.8,   w:473.4,  h:757.21},
+  {x:670.91, y:322.79, w:473.4,  h:757.21},
+  {x:971.67, y:0,      w:473.4,  h:757.21},
+  {x:474.93, y:0,      w:473.4,  h:757.21},
+];
+
+const particles = SVG_RECTS.map(() => {
+  const ncx = 0.1 + Math.random() * 0.8;
+  const ncy = 0.1 + Math.random() * 0.8;
+  return {
+    ncx, ncy,
+    phaseX: Math.random() * Math.PI * 2,
+    phaseY: Math.random() * Math.PI * 2,
+    freqX:  0.04 + Math.random() * 0.06,
+    freqY:  0.03 + Math.random() * 0.05,
+    ampX:   0.008 + Math.random() * 0.012,
+    ampY:   0.006 + Math.random() * 0.01,
+    lx: null, ly: null,
+  };
+});
+
+// assembly target: 0 = dispersed, 1 = assembled
+// transitions smoothly on mouse enter/leave
+let assemblyTarget = 0;
+let assembly       = 0;
+const ASSEMBLY_SPEED = 0.04; // how fast it assembles/disperses
+
+canvas.addEventListener('mouseenter', () => { assemblyTarget = 1; });
+canvas.addEventListener('mouseleave', () => { assemblyTarget = 0; });
+canvas.addEventListener('touchstart', () => { assemblyTarget = 1; }, { passive: true });
+canvas.addEventListener('touchend',   () => { assemblyTarget = 0; });
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const W = canvas.width, H = canvas.height;
+  const sx = W / SVG_W, sy = H / SVG_H;
+  particles.forEach((p, i) => {
+    if (p.lx === null) {
+      const r = SVG_RECTS[i];
+      p.lx = p.ncx * W - (r.w * sx) / 2;
+      p.ly = p.ncy * H - (r.h * sy) / 2;
+    }
+  });
+}
+window.addEventListener('resize', resize);
+resize();
+
+function smoothstep(x) {
+  x = Math.max(0, Math.min(1, x));
+  return x * x * (3 - 2 * x);
+}
+
+function draw(ts) {
+  const t  = ts * 0.001;
+  const W  = canvas.width, H = canvas.height;
+  const sx = W / SVG_W, sy = H / SVG_H;
+
+  // Smoothly transition assembly value toward target
+  assembly += (assemblyTarget - assembly) * ASSEMBLY_SPEED;
+
+  const lerpSpeed = 0.035 + smoothstep(assembly) * 0.09;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = BG_COLOR;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = STROKE_COLOR;
+  ctx.lineWidth = 1;
+
+  SVG_RECTS.forEach((svgR, i) => {
+    const p  = particles[i];
+    const rw = svgR.w * sx;
+    const rh = svgR.h * sy;
+
+    // Exact target position
+    const targetX = svgR.x * sx;
+    const targetY = svgR.y * sy;
+
+    // Float position
+    const floatCX = (p.ncx + Math.sin(t * p.freqX * Math.PI * 2 + p.phaseX) * p.ampX) * W;
+    const floatCY = (p.ncy + Math.sin(t * p.freqY * Math.PI * 2 + p.phaseY) * p.ampY) * H;
+    const floatX  = floatCX - rw / 2;
+    const floatY  = floatCY - rh / 2;
+
+    // Blend using smoothstepped assembly
+    const a = smoothstep(assembly);
+    const desiredX = floatX + (targetX - floatX) * a;
+    const desiredY = floatY + (targetY - floatY) * a;
+
+    p.lx += (desiredX - p.lx) * lerpSpeed;
+    p.ly += (desiredY - p.ly) * lerpSpeed;
+
+    ctx.beginPath();
+    ctx.rect(p.lx, p.ly, rw, rh);
+    ctx.stroke();
+  });
+
+  requestAnimationFrame(draw);
+}
+
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

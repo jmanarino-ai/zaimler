@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zaimler — Hero 14</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #00191d; cursor: none; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+
+const STROKE_COLOR = '#00ded8';
+const BG_COLOR     = '#00191d';
+const SVG_W = 1920, SVG_H = 1080;
+
+const SVG_RECTS = [
+  {x:492.18, y:28.8,   w:473.4,  h:757.21},
+  {x:510.67, y:58.8,   w:473.4,  h:757.21},
+  {x:527.93, y:87.6,   w:473.4,  h:757.21},
+  {x:546.42, y:117.6,  w:473.4,  h:757.21},
+  {x:563.67, y:146.39, w:473.4,  h:757.21},
+  {x:582.16, y:176.39, w:473.4,  h:757.21},
+  {x:599.42, y:205.19, w:473.4,  h:757.21},
+  {x:617.91, y:235.19, w:473.4,  h:757.21},
+  {x:635.17, y:263.99, w:473.4,  h:757.21},
+  {x:653.66, y:293.99, w:473.4,  h:757.21},
+  {x:698.03, y:293.99, w:473.4,  h:757.21},
+  {x:726.38, y:263.99, w:472.17, h:757.21},
+  {x:753.5,  y:235.19, w:473.4,  h:757.21},
+  {x:780.62, y:205.19, w:473.4,  h:757.21},
+  {x:807.73, y:176.39, w:473.4,  h:757.21},
+  {x:834.85, y:146.39, w:473.4,  h:757.21},
+  {x:861.97, y:117.6,  w:473.4,  h:757.21},
+  {x:890.32, y:87.6,   w:472.17, h:757.21},
+  {x:917.44, y:58.8,   w:473.4,  h:757.21},
+  {x:944.55, y:28.8,   w:473.4,  h:757.21},
+  {x:670.91, y:322.79, w:473.4,  h:757.21},
+  {x:971.67, y:0,      w:473.4,  h:757.21},
+  {x:474.93, y:0,      w:473.4,  h:757.21},
+];
+
+const N = SVG_RECTS.length;
+
+// Shuffle helper
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// Parallax layers: each rect gets a depth factor (0=no movement, 1=max)
+const PARALLAX_MAX = 55; // px at full depth
+const particles = SVG_RECTS.map((r, i) => ({
+  svgIdx: i,
+  alpha: 0,           // current opacity
+  depth: 0.3 + Math.random() * 0.7, // parallax depth
+  // parallax current offset (lerped)
+  ox: 0, oy: 0,
+}));
+
+// Spawn order: randomized
+const spawnOrder = shuffle([...Array(N).keys()]);
+let spawnQueue   = [...spawnOrder]; // remaining to spawn
+let lastSpawnTime = 0;
+const SPAWN_INTERVAL = 120; // ms between spawns — cursor movement triggers faster
+
+// Mouse
+let mouseX = -1, mouseY = -1;
+let prevMouseX = -1, prevMouseY = -1;
+let targetOX = 0, targetOY = 0; // parallax target offset (normalized -1..1)
+let cursorActive = false;
+let lastMoveTime = 0;
+const FADE_DELAY  = 1800; // ms of stillness before fade starts
+const FADE_SPEED  = 0.008; // alpha decrease per frame
+
+canvas.addEventListener('mousemove', (e) => {
+  const r = canvas.getBoundingClientRect();
+  mouseX = e.clientX - r.left;
+  mouseY = e.clientY - r.top;
+  targetOX = (mouseX / canvas.width  - 0.5) * 2; // -1..1
+  targetOY = (mouseY / canvas.height - 0.5) * 2;
+  cursorActive = true;
+  lastMoveTime = performance.now();
+
+  // Trigger spawn on movement
+  const dx = mouseX - prevMouseX, dy = mouseY - prevMouseY;
+  const speed = Math.sqrt(dx*dx + dy*dy);
+  if (spawnQueue.length > 0 && speed > 2) {
+    const now = performance.now();
+    // Faster spawn the faster cursor moves
+    const interval = Math.max(40, SPAWN_INTERVAL - speed * 2);
+    if (now - lastSpawnTime > interval) {
+      const idx = spawnQueue.shift();
+      particles[idx].alpha = 0.01; // trigger fade-in
+      lastSpawnTime = now;
+    }
+  }
+  prevMouseX = mouseX;
+  prevMouseY = mouseY;
+});
+
+canvas.addEventListener('mouseleave', () => { cursorActive = false; });
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+const LERP_PARALLAX = 0.06;
+const FADE_IN_SPEED  = 0.035;
+
+function draw(ts) {
+  const W  = canvas.width, H = canvas.height;
+  const sx = W / SVG_W,   sy = H / SVG_H;
+
+  const isStill = cursorActive && (ts - lastMoveTime > FADE_DELAY);
+  const isCursorGone = !cursorActive;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = BG_COLOR;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = STROKE_COLOR;
+  ctx.lineWidth = 1;
+
+  particles.forEach((p) => {
+    const svgR = SVG_RECTS[p.svgIdx];
+
+    // Fade in if spawned
+    if (p.alpha > 0 && p.alpha < 1) {
+      p.alpha = Math.min(1, p.alpha + FADE_IN_SPEED);
+    }
+
+    // Fade out if cursor still or gone
+    if (p.alpha > 0 && (isStill || isCursorGone)) {
+      p.alpha = Math.max(0, p.alpha - FADE_SPEED);
+      // If fully faded, return to spawn queue
+      if (p.alpha === 0) {
+        spawnQueue.push(p.svgIdx);
+      }
+    }
+
+    if (p.alpha <= 0) return;
+
+    // Lerp parallax offset toward target
+    p.ox += (targetOX * PARALLAX_MAX * p.depth - p.ox) * LERP_PARALLAX;
+    p.oy += (targetOY * PARALLAX_MAX * p.depth - p.oy) * LERP_PARALLAX;
+
+    const x = svgR.x * sx + p.ox;
+    const y = svgR.y * sy + p.oy;
+    const w = svgR.w * sx;
+    const h = svgR.h * sy;
+
+    ctx.globalAlpha = p.alpha;
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.stroke();
+  });
+
+  ctx.globalAlpha = 1;
+  requestAnimationFrame(draw);
+}
+
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

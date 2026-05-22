@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zaimler — Hero 44</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #00191d; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+
+const STROKE_COLOR = '#00ded8';
+const BG_COLOR     = '#00191d';
+const ASPECT       = 473.4 / 757.21;
+
+const COLS      = 32;
+const ROWS      = 20;
+const SCALE_MAX = 7.0;
+const SCALE_MIN = 1.0;
+// Square influence: half-size of the square region in fraction of canvas
+const INFLUENCE_X = 0.15; // fraction of canvas width
+const INFLUENCE_Y = 0.15; // fraction of canvas height
+const LERP        = 0.08;
+
+let cells    = [];
+let mouseX   = -9999, mouseY = -9999;
+let onCanvas = false;
+
+function buildCells(W, H) {
+  const cellW = W / COLS;
+  const cellH = H / ROWS;
+  const result = [];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      result.push({
+        cx: (c + 0.5) * cellW,
+        cy: (r + 0.5) * cellH,
+        cellW, cellH,
+        scale: SCALE_MIN,
+      });
+    }
+  }
+  return result;
+}
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+  cells = buildCells(canvas.width, canvas.height);
+}
+window.addEventListener('resize', resize);
+resize();
+
+canvas.addEventListener('mousemove', (e) => {
+  const r = canvas.getBoundingClientRect();
+  mouseX = e.clientX - r.left;
+  mouseY = e.clientY - r.top;
+  onCanvas = true;
+});
+canvas.addEventListener('mouseleave', () => { onCanvas = false; });
+
+function draw() {
+  const W = canvas.width, H = canvas.height;
+  const infX = INFLUENCE_X * W;
+  const infY = INFLUENCE_Y * H;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = BG_COLOR;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = STROKE_COLOR;
+  ctx.lineWidth = 1;
+
+  cells.forEach(cell => {
+    let targetScale = SCALE_MIN;
+    if (onCanvas) {
+      const dx = Math.abs(cell.cx - mouseX);
+      const dy = Math.abs(cell.cy - mouseY);
+      // Chebyshev-style square influence: both axes must be within range
+      const tx = Math.max(0, 1 - dx / infX);
+      const ty = Math.max(0, 1 - dy / infY);
+      const t  = Math.min(tx, ty); // square falloff — sharp edges on all 4 sides
+      const smooth = t * t * (3 - 2 * t);
+      targetScale = SCALE_MIN + (SCALE_MAX - SCALE_MIN) * smooth;
+    }
+    cell.scale += (targetScale - cell.scale) * LERP;
+
+    const w = cell.cellW * cell.scale;
+    const h = cell.cellH * cell.scale;
+
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.rect(cell.cx - w / 2, cell.cy - h / 2, w, h);
+    ctx.stroke();
+  });
+
+  requestAnimationFrame(draw);
+}
+
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

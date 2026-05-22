@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zaimler — Hero 33</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #00191d; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+
+const STROKE_COLOR = '#00ded8';
+const BG_COLOR     = '#00191d';
+
+const RW_RATIO         = 0.18;
+const RH_RATIO         = 0.55;
+const SPEED_X          = 0.18;
+const ZIGZAG_FREQ      = 0.55;
+const ZIGZAG_AMP       = 0.32;
+const HISTORY_LIFETIME = 3.5;
+const SPAWN_INTERVAL   = 0.08;
+
+// Controls how much the peaks are rounded: 0 = pure triangle, 1 = pure sine
+// Values around 0.3-0.5 give a linear middle with soft peaks
+const PEAK_SOFTNESS = 0.4;
+
+/**
+ * Softened triangle wave — returns -1..1
+ * Blends triangle (sharp) with sine (smooth) only near the peaks.
+ * The middle of the travel stays linear/fast, peaks ease in/out.
+ */
+function softTriangle(t, freq) {
+  const p    = 1 / freq;
+  const norm = ((t % p) + p) % p / p; // 0..1 over one period
+
+  // Triangle value: -1 → +1 → -1
+  const tri = norm < 0.5 ? (norm * 4 - 1) : (3 - norm * 4);
+
+  // Sine value (same period, same range)
+  const sine = -Math.cos(norm * Math.PI * 2);
+
+  // Near peaks (|tri| close to 1), blend toward sine for softness
+  const peakProximity = Math.pow(Math.abs(tri), 1 / PEAK_SOFTNESS);
+  return tri + (sine - tri) * peakProximity * PEAK_SOFTNESS;
+}
+
+const history = [];
+let posX = 0;
+let t    = 0;
+let lastSpawn = -999;
+let lastTs = null;
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function draw(ts) {
+  if (!lastTs) lastTs = ts;
+  const dt = (ts - lastTs) * 0.001;
+  lastTs = ts;
+
+  const W = canvas.width, H = canvas.height;
+  const rw = W * RW_RATIO;
+  const rh = H * RH_RATIO;
+
+  t    += dt;
+  posX += SPEED_X * dt;
+  if (posX > 1 + RW_RATIO) posX = -RW_RATIO;
+
+  const cy = H * 0.5 + softTriangle(t, ZIGZAG_FREQ) * H * ZIGZAG_AMP * 0.5;
+  const cx = posX * W;
+
+  if (t - lastSpawn >= SPAWN_INTERVAL) {
+    history.push({ cx, cy, born: t });
+    lastSpawn = t;
+  }
+
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (t - history[i].born > HISTORY_LIFETIME) history.splice(i, 1);
+  }
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = BG_COLOR;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = STROKE_COLOR;
+  ctx.lineWidth = 1;
+
+  history.forEach(h => {
+    const age   = t - h.born;
+    const alpha = Math.max(0, 1 - age / HISTORY_LIFETIME);
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.rect(h.cx - rw / 2, h.cy - rh / 2, rw, rh);
+    ctx.stroke();
+  });
+
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  ctx.rect(cx - rw / 2, cy - rh / 2, rw, rh);
+  ctx.stroke();
+
+  requestAnimationFrame(draw);
+}
+
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
